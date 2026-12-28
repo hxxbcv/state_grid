@@ -248,14 +248,19 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
         t1_price = str(current.get("tier1_price", TIER1_PRICE))
         t2_price = str(current.get("tier2_price", TIER2_PRICE))
         t3_price = str(current.get("tier3_price", TIER3_PRICE))
+        # 每个户号一个复选框：字段名 res_<户号>，标签里带上户号（便于在选项页直接看到）
+        dc0 = self.hass.data.get(DOMAIN)
+        acct_list = dc0.get_door_account_list() if dc0 is not None else []
+        acct_nos = []
+        for a in acct_list:
+            no = str(a.get("consNo_dst") or a.get("consNo") or "")
+            if no and no not in acct_nos:
+                acct_nos.append(no)
         cur_res = current.get("residential_accounts")
         if cur_res is None:
-            dc0 = self.hass.data.get(DOMAIN)
-            accts = dc0.get_door_account_list() if dc0 is not None else []
-            res_list = [str(a.get("consNo_dst") or a.get("consNo") or "") for a in accts]
-            res_list = [x for x in res_list if x]
+            res_checked = {no for no in acct_nos}
         else:
-            res_list = [str(x) for x in cur_res]
+            res_checked = {str(x) for x in cur_res}
 
         if user_input is not None:
             raw_interval = user_input.get("refresh_interval")
@@ -293,8 +298,15 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                     errors[key] = "invalid_number"
                     continue
                 new_data[key] = val
-            if "residential_accounts" in user_input:
-                new_data["residential_accounts"] = [str(x) for x in (user_input.get("residential_accounts") or [])]
+            # 每个户号一个复选框（res_<户号>），按 acct_nos 收集成勾选列表
+            if acct_nos:
+                new_data["residential_accounts"] = [
+                    no for no in acct_nos if bool(user_input.get("res_" + no, False))
+                ]
+            else:
+                _old_res = user_input.get("residential_accounts")
+                if _old_res is not None:
+                    new_data["residential_accounts"] = [str(x) for x in (_old_res or [])]
 
             _final_t1 = float(new_data.get("tier1_max", current.get("tier1_max", TIER1_MAX)))
             _final_t2 = float(new_data.get("tier2_max", current.get("tier2_max", TIER2_MAX)))
@@ -326,8 +338,8 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                     if k not in new_data and k not in (
                         "refresh_interval", "web_channel", "web_priority", "email_account",
                         "tier1_max", "tier2_max", "tier1_price", "tier2_price", "tier3_price",
-                        "new_password",
-                    ):
+                        "new_password", "residential_accounts",
+                    ) and not str(k).startswith("res_"):
                         new_data[k] = v
                 if new_data:
                     dc = self.hass.data.get(DOMAIN)
@@ -353,10 +365,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                     return self.async_create_entry(title="", data=new_data)
                 return self.async_create_entry(title="", data={})
 
-        return self.async_show_form(
-            step_id="init",
-            data_schema=vol.Schema(
-                {
+        _schema = {
                     vol.Optional(
                         "refresh_interval", default=interval,
                         description="刷新间隔（小时，填 12-48 之间的整数）",
@@ -380,10 +389,6 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                         description="修改国家电网密码时填写（留空不修改）；填写后会走 App 通道验证一次",
                     ): selector({"text": {"type": "password"}}),
                     vol.Optional(
-                        "residential_accounts", default=res_list,
-                        description="住宅户号（勾选的户号才启用阶梯电价/本月电费兜底；未勾选的车位户号保持原样）",
-                    ): selector({"text": {"multiple": True}}),
-                    vol.Optional(
                         "tier1_max", default=t1_max,
                         description="第一档年度累计用电上限（含，kWh）",
                     ): selector({"text": {"type": "text"}}),
@@ -403,8 +408,15 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                         "tier3_price", default=t3_price,
                         description="第三档电价（元/ kWh）",
                     ): selector({"text": {"type": "text"}}),
-                }
-            ),
+        }
+        for _no in acct_nos:
+            _schema[vol.Optional(
+                "res_" + _no, default=(_no in res_checked),
+                description="住宅户号 " + _no + "（勾选后启用阶梯档位/当前电价/本月电费兜底；不勾选的车位户号保持原样）",
+            )] = selector({"boolean": {}})
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema(_schema),
             errors=errors,
         )
 
