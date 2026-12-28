@@ -229,9 +229,16 @@ async def async_setup_entry(
     data_client.coordinator = coordinator
     await coordinator.async_config_entry_first_refresh()
     door_account_list = data_client.get_door_account_list()
+    residential = getattr(data_client, "residential_accounts", None)
+    tier_keys = {"tier", "current_price"}
     entities: list[StateGridSensor] = []
     for door_account in door_account_list:
+        cons_no = door_account.get("consNo_dst") or door_account.get("consNo") or ""
+        # 非住宅户号（如车位充电桩）不创建阶梯档位/当前电价实体
+        skip_tier = residential is not None and cons_no not in residential
         for sensor_type in SENSOR_TYPES:
+            if skip_tier and sensor_type["key"] in tier_keys:
+                continue
             entities.append(
                 StateGridSensor(
                     door_account, sensor_type, entry.entry_id, coordinator

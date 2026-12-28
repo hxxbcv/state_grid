@@ -51,6 +51,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             except (ValueError, TypeError):
                 pass
 
+    # 适用阶梯电价的户号（住宅户号）：选项里勾选的多选列表；缺省(None)=未配置，
+    # data_client 按“全部住宅”兼容旧行为；配置过则只认列表里的户号
+    if "residential_accounts" in merged:
+        try:
+            data_client.residential_accounts = {str(x) for x in (merged["residential_accounts"] or [])}
+        except (TypeError, ValueError):
+            pass
+
     hass.data[DOMAIN] = data_client
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await _async_setup_push_webhook(hass, entry, data_client)

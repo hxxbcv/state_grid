@@ -248,6 +248,14 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
         t1_price = str(current.get("tier1_price", TIER1_PRICE))
         t2_price = str(current.get("tier2_price", TIER2_PRICE))
         t3_price = str(current.get("tier3_price", TIER3_PRICE))
+        cur_res = current.get("residential_accounts")
+        if cur_res is None:
+            dc0 = self.hass.data.get(DOMAIN)
+            accts = dc0.get_door_account_list() if dc0 is not None else []
+            res_list = [str(a.get("consNo_dst") or a.get("consNo") or "") for a in accts]
+            res_list = [x for x in res_list if x]
+        else:
+            res_list = [str(x) for x in cur_res]
 
         if user_input is not None:
             raw_interval = user_input.get("refresh_interval")
@@ -285,6 +293,9 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                     errors[key] = "invalid_number"
                     continue
                 new_data[key] = val
+            if "residential_accounts" in user_input:
+                new_data["residential_accounts"] = [str(x) for x in (user_input.get("residential_accounts") or [])]
+
             _final_t1 = float(new_data.get("tier1_max", current.get("tier1_max", TIER1_MAX)))
             _final_t2 = float(new_data.get("tier2_max", current.get("tier2_max", TIER2_MAX)))
             if not errors and _final_t2 <= _final_t1:
@@ -337,6 +348,8 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                         for key in ("tier1_max", "tier2_max", "tier1_price", "tier2_price", "tier3_price"):
                             if key in new_data:
                                 setattr(dc, key, new_data[key])
+                        if "residential_accounts" in new_data:
+                            dc.residential_accounts = set(new_data["residential_accounts"] or [])
                     return self.async_create_entry(title="", data=new_data)
                 return self.async_create_entry(title="", data={})
 
@@ -366,6 +379,10 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                         "new_password", default="",
                         description="修改国家电网密码时填写（留空不修改）；填写后会走 App 通道验证一次",
                     ): selector({"text": {"type": "password"}}),
+                    vol.Optional(
+                        "residential_accounts", default=res_list,
+                        description="住宅户号（勾选的户号才启用阶梯电价/本月电费兜底；未勾选的车位户号保持原样）",
+                    ): selector({"text": {"multiple": True}}),
                     vol.Optional(
                         "tier1_max", default=t1_max,
                         description="第一档年度累计用电上限（含，kWh）",

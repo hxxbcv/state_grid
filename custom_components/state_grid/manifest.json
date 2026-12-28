@@ -1,12 +1,16 @@
 {
   "domain": "state_grid",
   "name": "国家电网",
-  "version": "0.9.16",
-  "documentation": "https://github.com/tiejiang29/state_grid",
+  "version": "0.9.17",
+  "documentation": "https://github.com/hxxbcv/state_grid",
   "requirements": [],
-  "codeowners": ["tiejiang29"],
+  "codeowners": [
+    "hxxbcv"
+  ],
   "config_flow": true,
-  "dependencies": ["webhook"],
+  "dependencies": [
+    "webhook"
+  ],
   "iot_class": "cloud_push",
   "integration_type": "hub"
 }

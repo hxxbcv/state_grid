@@ -41,13 +41,14 @@
     "step": {
       "init": {
         "title": "State Grid - Options",
-        "description": "Change the refresh interval, or update the password after changing it on State Grid (empty keeps the current one). A new password is verified through the App channel before it is saved.",
+        "description": "Change the refresh interval, residential accounts and tier prices, or update the password after changing it on State Grid (empty keeps current). A new password is verified through the App channel before it is saved.",
         "data": {
           "refresh_interval": "Refresh interval (hours, 12-48)",
           "new_password": "New password (empty keeps current)",
           "web_channel": "Web channel",
-          "email_account": "Alternate sign-in id (email, optional)",
           "web_priority": "Prefer the web channel",
+          "email_account": "Alternate sign-in id (email, optional)",
+          "residential_accounts": "Residential accounts (tier pricing and bill fallback apply only to selected accounts; unchecked ones such as EV parking stay as-is)",
           "tier1_max": "Tier 1 annual usage cap (inclusive, kWh)",
           "tier2_max": "Tier 2 annual usage cap (inclusive, kWh)",
           "tier1_price": "Tier 1 price (yuan/kWh)",

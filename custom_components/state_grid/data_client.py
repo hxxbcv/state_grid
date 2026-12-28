@@ -325,6 +325,9 @@ class StateGridDataClient:
         # 网页登录的备用标识（登记邮箱）：主标识吃到 RK001 时由 web_api 顶上。
         # 住在条目选项里，不落 state_grid.config（那份只放取数要用的凭证）
         email_account=""
+        # 适用阶梯电价的户号（住宅户号）：选项里勾选的户号才走阶梯/兜底/新实体；
+        # 其余户号（如车位充电桩）保持原样。空集 = 兼容旧配置：全部按住宅处理。
+        residential_accounts = None
         # 阶梯电价参数（选项里可改）：年度累计用电的分档上限 / 三档单价
         tier1_max=2520.0
         tier2_max=4800.0
@@ -688,22 +691,32 @@ class StateGridDataClient:
                                                 for B in A[J]:M+=catchFloat(B,e);N+=catchFloat(B,_A3);O+=catchFloat(B,_A4);P+=catchFloat(B,_A5);Q+=catchFloat(B,_A6)
                                         if K and G.month!=a.month:M+=A[_AD];N+=A[_A3];O+=A[_A4];P+=A[_A5];Q+=A[_A6]
                                 A[T]=normal_round(M,2);A['year_p_ele_num']=normal_round(N,2);A['year_v_ele_num']=normal_round(O,2);A['year_n_ele_num']=normal_round(P,2);A['year_t_ele_num']=normal_round(Q,2)
-                                # 阶梯档位与当前电价：按年度累计用电 A[T] 判定档位；跨档时兜底按年累计（不含本月）分段计价
-                                _t1=float(getattr(C,'tier1_max',2520.0));_t2=float(getattr(C,'tier2_max',4800.0))
-                                _p1=float(getattr(C,'tier1_price',0.5469));_p2=float(getattr(C,'tier2_price',0.5969));_p3=float(getattr(C,'tier3_price',0.8469))
-                                _ye=float(A.get(T) or 0);_me=float(A.get(_AD) or 0)
-                                A['tier']=_tier_from_year(_ye,_t1,_t2)
-                                A['current_price']=normal_round(_p1 if A['tier']==1 else (_p2 if A['tier']==2 else _p3),4)
-                                if A.get('esti_amt_estimated'):
-                                        # 上一轮是兜底算的：本轮若仍未拿到真实 estiAmt，按最新月度重算
-                                        # （真实值路径已在上面 A.pop('esti_amt_estimated')）
-                                        _yb=max(_ye-_me,0.0)
-                                        A['esti_amt']=normal_round(_tier_bill(_yb,_me,_t1,_t2,_p1,_p2,_p3),2)
-                                elif 'esti_amt' not in A:
-                                        # 国网余额响应里没有 estiAmt（账单制户号等）时，用当月累计用电×阶梯分段价兜底
-                                        _yb=max(_ye-_me,0.0)
-                                        A['esti_amt']=normal_round(_tier_bill(_yb,_me,_t1,_t2,_p1,_p2,_p3),2)
-                                        A['esti_amt_estimated']=True
+                                # 阶梯档位/当前电价/本月电费兜底只对住宅户号生效；车位等非住宅户号保持原样
+                                _ra=getattr(C,'residential_accounts',None)
+                                # 未配置过（None）= 兼容旧行为，全部按住宅户号处理；配置过则只认勾选的户号
+                                _is_res = True if _ra is None else (A.get(_g) in _ra)
+                                if _is_res:
+                                        # 阶梯档位与当前电价：按年度累计用电 A[T] 判定档位；跨档时兜底按年累计（不含本月）分段计价
+                                        _t1=float(getattr(C,'tier1_max',2520.0));_t2=float(getattr(C,'tier2_max',4800.0))
+                                        _p1=float(getattr(C,'tier1_price',0.5469));_p2=float(getattr(C,'tier2_price',0.5969));_p3=float(getattr(C,'tier3_price',0.8469))
+                                        _ye=float(A.get(T) or 0);_me=float(A.get(_AD) or 0)
+                                        A['tier']=_tier_from_year(_ye,_t1,_t2)
+                                        A['current_price']=normal_round(_p1 if A['tier']==1 else (_p2 if A['tier']==2 else _p3),4)
+                                        if A.get('esti_amt_estimated'):
+                                                # 上一轮是兜底算的：本轮若仍未拿到真实 estiAmt，按最新月度重算
+                                                # （真实值路径已在上面 A.pop('esti_amt_estimated')）
+                                                _yb=max(_ye-_me,0.0)
+                                                A['esti_amt']=normal_round(_tier_bill(_yb,_me,_t1,_t2,_p1,_p2,_p3),2)
+                                        elif 'esti_amt' not in A:
+                                                # 国网余额响应里没有 estiAmt（账单制户号等）时，用当月累计用电×阶梯分段价兜底
+                                                _yb=max(_ye-_me,0.0)
+                                                A['esti_amt']=normal_round(_tier_bill(_yb,_me,_t1,_t2,_p1,_p2,_p3),2)
+                                                A['esti_amt_estimated']=True
+                                else:
+                                        # 非住宅户号（如车位）：清掉上一版可能写入的估算残留，保持原样
+                                        if A.pop('esti_amt_estimated',None):
+                                                A.pop('esti_amt',None)
+                                        A.pop('tier',None);A.pop('current_price',None)
                                 if _i in A:
                                         b=[]
                                         for B in A[_i][:30]:b.append({R:B[R],'ele':normal_round(catchFloat(B,_t),2),'v_ele':normal_round(catchFloat(B,_A0),2),'p_ele':normal_round(catchFloat(B,_z),2),'n_ele':normal_round(catchFloat(B,_A1),2),'t_ele':normal_round(catchFloat(B,_A2),2)})
