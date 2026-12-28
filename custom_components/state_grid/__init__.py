@@ -62,6 +62,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.data[DOMAIN] = data_client
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await _async_setup_push_webhook(hass, entry, data_client)
+    # 显式注册选项更新监听：选项保存后重新加载集成，住宅户号等改动立即生效
+    entry.async_on_unload(entry.add_update_listener(async_update_options))
     return True
 
 

@@ -426,7 +426,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
             _label = (_nm + " " + _no) if _nm else _no
             _schema[vol.Optional(
                 _key, default=(_no in res_checked),
-                description=_label + " —— 住宅户号开关：打开=住宅（启用阶梯档位/当前电价/本月电费兜底）；关闭=车位（保持原样）",
+                description=_label + " —— 住宅户号开关：打开=住宅（启用阶梯电量/当前电价/本月电费兜底）；关闭=车位（保持原样）",
             )] = selector({"boolean": {}})
         return self.async_show_form(
             step_id="init",

@@ -46,7 +46,7 @@ SENSOR_TYPES = [
     },
     {
         "key": "tier",
-        "name": "阶梯档位",
+        "name": "阶梯电量",
         "icon": "mdi:stairs",
     },
     {
@@ -244,6 +244,24 @@ async def async_setup_entry(
                     door_account, sensor_type, entry.entry_id, coordinator
                 )
             )
+    # 清理不再属于住宅户号的阶梯档位/当前电价实体注册表条目：
+    # HA 的实体注册表是持久化的，仅靠 setup 时不再添加只会留下 unavailable 实体，
+    # 这里把非住宅户号对应的这两个实体从注册表移除（改回住宅时 setup 会重新创建）。
+    if residential is not None:
+        from homeassistant.helpers import entity_registry as er
+        _er = er.async_get(hass)
+        _prefix = entry.entry_id + "-"
+        for _reg in list(er.async_entries_for_config_entry(_er, entry.entry_id)):
+            _uid = getattr(_reg, "unique_id", "") or ""
+            if not _uid.startswith(_prefix):
+                continue
+            _rest = _uid[len(_prefix):]
+            _ck = next((k for k in tier_keys if _rest.endswith("-" + k)), None)
+            if not _ck:
+                continue
+            _cons = _rest[: -(len(_ck) + 1)]
+            if _cons not in residential:
+                _er.async_remove(_reg.entity_id)
     async_add_entities(entities)
 
 
@@ -298,6 +316,11 @@ class StateGridSensor(CoordinatorEntity[StateGridCoordinator], SensorEntity):
         key = self.sensor_type["key"]
         if key in ("recent_30_daily_ele_list", "recent_12_monthly_ele_list"):
             return "图表"
+        if key == "tier":
+            _t = data.get(key)
+            if _t in (1, 2, 3):
+                return {1: "第一阶梯", 2: "第二阶梯", 3: "第三阶梯"}[_t]
+            return _t
         return data.get(key)
 
     @property
