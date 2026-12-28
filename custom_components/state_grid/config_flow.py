@@ -252,10 +252,13 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
         dc0 = self.hass.data.get(DOMAIN)
         acct_list = dc0.get_door_account_list() if dc0 is not None else []
         acct_nos = []
+        acct_names = {}
         for a in acct_list:
             no = str(a.get("consNo_dst") or a.get("consNo") or "")
             if no and no not in acct_nos:
                 acct_nos.append(no)
+                acct_names[no] = (a.get("elecAddr_dst") or a.get("elecAddr")
+                                  or a.get("consName_dst") or a.get("consName") or "")
         cur_res = current.get("residential_accounts")
         if cur_res is None:
             res_checked = {no for no in acct_nos}
@@ -298,11 +301,15 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                     errors[key] = "invalid_number"
                     continue
                 new_data[key] = val
-            # 每个户号一个复选框（res_<户号>），按 acct_nos 收集成勾选列表
+            # 每个户号一个复选框 res_<户号>，按键表精确反查（不做字符串包含匹配，避免前缀误配）
+            _kmap = getattr(self, "_res_key_to_no", None) or {"res_" + _no: _no for _no in acct_nos}
+            _picked = []
+            for _no in acct_nos:
+                _k = "res_" + _no
+                if _k in _kmap and bool(user_input.get(_k, False)):
+                    _picked.append(_no)
             if acct_nos:
-                new_data["residential_accounts"] = [
-                    no for no in acct_nos if bool(user_input.get("res_" + no, False))
-                ]
+                new_data["residential_accounts"] = _picked
             else:
                 _old_res = user_input.get("residential_accounts")
                 if _old_res is not None:
@@ -409,10 +416,17 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                         description="第三档电价（元/ kWh）",
                     ): selector({"text": {"type": "text"}}),
         }
+        # 字段键保持纯数字 res_<户号>（绝对唯一，不受接口文本影响）；
+        # 名称+户号写在 description 里展示，提交时用 self._res_key_to_no 反查。
+        self._res_key_to_no = {}
         for _no in acct_nos:
+            _nm = str(acct_names.get(_no) or "").strip()
+            _key = "res_" + _no
+            self._res_key_to_no[_key] = _no
+            _label = (_nm + " " + _no) if _nm else _no
             _schema[vol.Optional(
-                "res_" + _no, default=(_no in res_checked),
-                description="住宅户号 " + _no + "（勾选后启用阶梯档位/当前电价/本月电费兜底；不勾选的车位户号保持原样）",
+                _key, default=(_no in res_checked),
+                description=_label + " —— 住宅户号开关：打开=住宅（启用阶梯档位/当前电价/本月电费兜底）；关闭=车位（保持原样）",
             )] = selector({"boolean": {}})
         return self.async_show_form(
             step_id="init",
