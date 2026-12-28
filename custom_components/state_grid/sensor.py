@@ -45,6 +45,17 @@ SENSOR_TYPES = [
         "state_class": SensorStateClass.TOTAL,
     },
     {
+        "key": "tier",
+        "name": "阶梯档位",
+        "icon": "mdi:stairs",
+    },
+    {
+        "key": "current_price",
+        "name": "当前电价",
+        "native_unit_of_measurement": "元/kWh",
+        "icon": ICON_YUAN,
+    },
+    {
         "key": "year_ele_num",
         "name": "年度累计用电",
         "native_unit_of_measurement": UnitOfEnergy.KILO_WATT_HOUR,

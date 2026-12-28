@@ -9,6 +9,7 @@
 验证码连同 codeKey 塞回**同一个登录请求**。只在被要求时发生，日常取数碰不到它。
 """
 import hashlib
+import math
 
 import voluptuous as vol
 from homeassistant import config_entries
@@ -18,7 +19,7 @@ from homeassistant.helpers.selector import selector
 from homeassistant.helpers.storage import Store
 
 from .app_api import AppChannel
-from .const import DOMAIN
+from .const import DOMAIN, TIER1_MAX, TIER2_MAX, TIER1_PRICE, TIER2_PRICE, TIER3_PRICE
 from .data_client import StateGridDataClient
 from .utils.logger import LOGGER
 from .web_api import STORAGE_KEY_WEB_SESSION, WebChannel
@@ -242,6 +243,11 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
         web_on = bool(current.get("web_channel", True))
         prio_on = bool(current.get("web_priority", True))
         email = str(current.get("email_account") or "")
+        t1_max = str(current.get("tier1_max", TIER1_MAX))
+        t2_max = str(current.get("tier2_max", TIER2_MAX))
+        t1_price = str(current.get("tier1_price", TIER1_PRICE))
+        t2_price = str(current.get("tier2_price", TIER2_PRICE))
+        t3_price = str(current.get("tier3_price", TIER3_PRICE))
 
         if user_input is not None:
             raw_interval = user_input.get("refresh_interval")
@@ -265,6 +271,25 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                 else:
                     new_data["email_account"] = new_email
 
+            # 阶梯电价的阈值与单价：留空/不变就沿用旧值
+            for key in ("tier1_max", "tier2_max", "tier1_price", "tier2_price", "tier3_price"):
+                raw = user_input.get(key)
+                if raw is None or str(raw).strip() == "":
+                    continue
+                try:
+                    val = float(str(raw).strip())
+                except (TypeError, ValueError):
+                    errors[key] = "invalid_number"
+                    continue
+                if not math.isfinite(val) or val <= 0:
+                    errors[key] = "invalid_number"
+                    continue
+                new_data[key] = val
+            _final_t1 = float(new_data.get("tier1_max", current.get("tier1_max", TIER1_MAX)))
+            _final_t2 = float(new_data.get("tier2_max", current.get("tier2_max", TIER2_MAX)))
+            if not errors and _final_t2 <= _final_t1:
+                errors["tier2_max"] = "invalid_tier_order"
+
             new_password = str(user_input.get("new_password") or "").strip()
             if new_password and not errors:
                 dc = self.hass.data.get(DOMAIN)
@@ -284,6 +309,15 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                     errors["new_password"] = err_key
 
             if not errors:
+                # 表单字段都会提交；保险起见把 current 里未被本次覆盖的键也带上，
+                # 避免 HA 整体替换 entry.options 时丢掉既有设置
+                for k, v in current.items():
+                    if k not in new_data and k not in (
+                        "refresh_interval", "web_channel", "web_priority", "email_account",
+                        "tier1_max", "tier2_max", "tier1_price", "tier2_price", "tier3_price",
+                        "new_password",
+                    ):
+                        new_data[k] = v
                 if new_data:
                     dc = self.hass.data.get(DOMAIN)
                     if dc is not None and "refresh_interval" in new_data:
@@ -299,6 +333,10 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                         # 换了备用标识就得重挂一次：实例里记的还是旧的那把
                         dc.email_account = new_data["email_account"]
                         dc.web = None
+                    if dc is not None:
+                        for key in ("tier1_max", "tier2_max", "tier1_price", "tier2_price", "tier3_price"):
+                            if key in new_data:
+                                setattr(dc, key, new_data[key])
                     return self.async_create_entry(title="", data=new_data)
                 return self.async_create_entry(title="", data={})
 
@@ -328,6 +366,26 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                         "new_password", default="",
                         description="修改国家电网密码时填写（留空不修改）；填写后会走 App 通道验证一次",
                     ): selector({"text": {"type": "password"}}),
+                    vol.Optional(
+                        "tier1_max", default=t1_max,
+                        description="第一档年度累计用电上限（含，kWh）",
+                    ): selector({"text": {"type": "text"}}),
+                    vol.Optional(
+                        "tier2_max", default=t2_max,
+                        description="第二档年度累计用电上限（含，kWh）",
+                    ): selector({"text": {"type": "text"}}),
+                    vol.Optional(
+                        "tier1_price", default=t1_price,
+                        description="第一档电价（元/ kWh）",
+                    ): selector({"text": {"type": "text"}}),
+                    vol.Optional(
+                        "tier2_price", default=t2_price,
+                        description="第二档电价（元/ kWh）",
+                    ): selector({"text": {"type": "text"}}),
+                    vol.Optional(
+                        "tier3_price", default=t3_price,
+                        description="第三档电价（元/ kWh）",
+                    ): selector({"text": {"type": "text"}}),
                 }
             ),
             errors=errors,

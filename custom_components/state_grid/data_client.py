@@ -266,6 +266,44 @@ def get_month_date_range(date_str):
         if B==12:D=1;E=A+1
         else:D=B+1;E=A
         G=datetime.date(E,D,1)-datetime.timedelta(days=1);return A,F,G
+
+
+def _tier_from_year(year_kwh, t1, t2):
+    """年度累计用电落在第几档：不超过 t1 为 1，不超过 t2 为 2，否则为 3。"""
+    if year_kwh <= t1:
+        return 1
+    if year_kwh <= t2:
+        return 2
+    return 3
+
+
+def _tier_bill(year_before, month_kwh, t1, t2, p1, p2, p3):
+    """按阶梯分段算当月电费：年累计（不含本月）落在哪一档起算，跨档时本月的电量分段计价。"""
+    if month_kwh <= 0:
+        return 0.0
+    cap1 = max(t1, 0.0)
+    cap2 = max(t2, t1)
+    y = max(year_before, 0.0)
+    remaining = month_kwh
+    cost = 0.0
+    # 第一档：[0, cap1)
+    if y < cap1 and remaining > 0:
+        use = min(remaining, cap1 - y)
+        cost += use * p1
+        remaining -= use
+    # 第二档：[cap1, cap2)
+    if remaining > 0 and cap2 > cap1:
+        level_start = max(y, cap1)
+        if level_start < cap2:
+            use = min(remaining, cap2 - level_start)
+            cost += use * p2
+            remaining -= use
+    # 第三档：[cap2, +inf)
+    if remaining > 0:
+        cost += remaining * p3
+    return cost
+
+
 class StateGridDataClient:
         hass=_D;coordinator=_D;dataVersion=_D;powerUserList=_D;doorAccountDict={}
         timestamp=int(time.time()*1000);refresh_interval=12;is_debug=_N;account=_D;password=_D
@@ -287,6 +325,12 @@ class StateGridDataClient:
         # 网页登录的备用标识（登记邮箱）：主标识吃到 RK001 时由 web_api 顶上。
         # 住在条目选项里，不落 state_grid.config（那份只放取数要用的凭证）
         email_account=""
+        # 阶梯电价参数（选项里可改）：年度累计用电的分档上限 / 三档单价
+        tier1_max=2520.0
+        tier2_max=4800.0
+        tier1_price=0.5469
+        tier2_price=0.5969
+        tier3_price=0.8469
 
         # ── 推送缓存：App 通道与 sidecar 都往这里灌 {(api, 户号): [(响应, 期间, 覆盖起, 覆盖止), …]} ──
         push_cache = {}
@@ -584,7 +628,9 @@ class StateGridDataClient:
                                         # 余额响应里（#14），不用多发一次请求。
                                         # 必须"键在才写"：缺字段时写 0 会被读成"已缴清"，
                                         # 而他正是拿这个数做语音播报的
-                                        if 'estiAmt' in A[_Y]:A['esti_amt']=normal_round(AB,2)
+                                        if 'estiAmt' in A[_Y]:
+                                                A['esti_amt']=normal_round(AB,2)
+                                                A.pop('esti_amt_estimated',None)
                                         if 'historyOwe' in A[_Y]:A['history_owe']=normal_round(AD,2)
                                 else:LOGGER.error('国家电网账户余额获取失败！')
                                 if I not in A:A[I]=0
@@ -642,6 +688,22 @@ class StateGridDataClient:
                                                 for B in A[J]:M+=catchFloat(B,e);N+=catchFloat(B,_A3);O+=catchFloat(B,_A4);P+=catchFloat(B,_A5);Q+=catchFloat(B,_A6)
                                         if K and G.month!=a.month:M+=A[_AD];N+=A[_A3];O+=A[_A4];P+=A[_A5];Q+=A[_A6]
                                 A[T]=normal_round(M,2);A['year_p_ele_num']=normal_round(N,2);A['year_v_ele_num']=normal_round(O,2);A['year_n_ele_num']=normal_round(P,2);A['year_t_ele_num']=normal_round(Q,2)
+                                # 阶梯档位与当前电价：按年度累计用电 A[T] 判定档位；跨档时兜底按年累计（不含本月）分段计价
+                                _t1=float(getattr(C,'tier1_max',2520.0));_t2=float(getattr(C,'tier2_max',4800.0))
+                                _p1=float(getattr(C,'tier1_price',0.5469));_p2=float(getattr(C,'tier2_price',0.5969));_p3=float(getattr(C,'tier3_price',0.8469))
+                                _ye=float(A.get(T) or 0);_me=float(A.get(_AD) or 0)
+                                A['tier']=_tier_from_year(_ye,_t1,_t2)
+                                A['current_price']=normal_round(_p1 if A['tier']==1 else (_p2 if A['tier']==2 else _p3),4)
+                                if A.get('esti_amt_estimated'):
+                                        # 上一轮是兜底算的：本轮若仍未拿到真实 estiAmt，按最新月度重算
+                                        # （真实值路径已在上面 A.pop('esti_amt_estimated')）
+                                        _yb=max(_ye-_me,0.0)
+                                        A['esti_amt']=normal_round(_tier_bill(_yb,_me,_t1,_t2,_p1,_p2,_p3),2)
+                                elif 'esti_amt' not in A:
+                                        # 国网余额响应里没有 estiAmt（账单制户号等）时，用当月累计用电×阶梯分段价兜底
+                                        _yb=max(_ye-_me,0.0)
+                                        A['esti_amt']=normal_round(_tier_bill(_yb,_me,_t1,_t2,_p1,_p2,_p3),2)
+                                        A['esti_amt_estimated']=True
                                 if _i in A:
                                         b=[]
                                         for B in A[_i][:30]:b.append({R:B[R],'ele':normal_round(catchFloat(B,_t),2),'v_ele':normal_round(catchFloat(B,_A0),2),'p_ele':normal_round(catchFloat(B,_z),2),'n_ele':normal_round(catchFloat(B,_A1),2),'t_ele':normal_round(catchFloat(B,_A2),2)})

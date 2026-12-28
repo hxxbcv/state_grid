@@ -43,6 +43,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         except (ValueError, TypeError):
             pass
 
+    # 阶梯电价参数：选项里改，缺省用 const 里的默认值
+    for key in ("tier1_max", "tier2_max", "tier1_price", "tier2_price", "tier3_price"):
+        if key in merged:
+            try:
+                setattr(data_client, key, float(merged[key]))
+            except (ValueError, TypeError):
+                pass
+
     hass.data[DOMAIN] = data_client
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await _async_setup_push_webhook(hass, entry, data_client)
