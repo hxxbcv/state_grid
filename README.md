@@ -1,6 +1,6 @@
 # 国家电网 Home Assistant 集成
 
-[![GitHub release](https://img.shields.io/github/v/release/tiejiang29/state_grid.svg)](https://github.com/tiejiang29/state_grid/releases)
+[![GitHub release](https://img.shields.io/github/v/release/hxxbcv/state_grid.svg)](https://github.com/hxxbcv/state_grid/releases)
 
 读取 95598（国家电网）账户的余额、日/月/年用电量与分时拆分。**取数默认走网页那条纯 HTTP 通道，App 接口兜底：没有验证码，不需要大模型，也不需要浏览器。**
 
@@ -23,7 +23,7 @@ App 通道（app_api.py） ──按刷新间隔灌进推送缓存，网页没�
 
 ### HACS
 
-1. HACS → 集成 → 探索并添加自定义仓库：`https://github.com/tiejiang29/state_grid`，类别 **集成**
+1. HACS → 集成 → 探索并添加自定义仓库：`https://github.com/hxxbcv/state_grid`，类别 **集成**
 2. 下载 → 重启 Home Assistant
 
 **升级**：HACS → 集成 → 国家电网 → 「重新下载」（有新版本时上面会显示当前版本与可用版本）→ **重启 Home Assistant**。
@@ -32,7 +32,7 @@ App 通道（app_api.py） ──按刷新间隔灌进推送缓存，网页没�
 
 ### 手动
 
-从 [Releases](https://github.com/tiejiang29/state_grid/releases) 下载，把 `custom_components/state_grid/` 整目录覆盖到 HA 配置对应位置，删除 `custom_components/state_grid/__pycache__`，重启 Home Assistant。升级就是同样三步（覆盖 → 清缓存 → 重启）。
+从 [Releases](https://github.com/hxxbcv/state_grid/releases) 下载，把 `custom_components/state_grid/` 整目录覆盖到 HA 配置对应位置，删除 `custom_components/state_grid/__pycache__`，重启 Home Assistant。升级就是同样三步（覆盖 → 清缓存 → 重启）。
 
 > 用 HACS 装的请不要直接改 `custom_components/state_grid/` 里的文件：「重新下载」是整份覆盖，本地改动会丢。
 
