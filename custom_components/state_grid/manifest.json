@@ -1,7 +1,7 @@
 {
   "domain": "state_grid",
   "name": "国家电网",
-  "version": "0.9.22",
+  "version": "0.9.23",
   "documentation": "https://github.com/hxxbcv/state_grid",
   "requirements": [],
   "codeowners": [

@@ -13,7 +13,7 @@ from .utils.store import async_load_from_store
 from .data_client import StateGridDataClient
 from .config_flow import StateGridConfigFlow
 
-PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.BUTTON]
+PLATFORMS: list[Platform] = [Platform.SENSOR]
 CONF_PUSH_WEBHOOK = "push_webhook_id"
 
 
@@ -62,6 +62,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.data[DOMAIN] = data_client
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await _async_setup_push_webhook(hass, entry, data_client)
+    # 手动刷新服务（0.9.23 起替代按钮实体）
+    from .services import async_setup_services, async_remove_legacy_button
+    await async_setup_services(hass)
+    await async_remove_legacy_button(hass, entry.entry_id)
     # 显式注册选项更新监听：选项保存后重新加载集成，住宅户号等改动立即生效
     entry.async_on_unload(entry.add_update_listener(async_update_options))
     return True
@@ -112,6 +116,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
         hass.data.pop(DOMAIN, None)
+        hass.services.async_remove(DOMAIN, "refresh")
     return unload_ok
 
 
